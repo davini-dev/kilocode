@@ -1,7 +1,7 @@
 import type { KiloConnectionService } from "./cli-backend/connection-service"
-import { routeAutocompleteMessage } from "./autocomplete/settings"
-import { buildSpeechToTextSettingsMessage } from "../speech-to-text/settings"
 import { handleSpeechToTextCancel, handleSpeechToTextStart, handleSpeechToTextStop } from "../speech-to-text/handler"
+import { prewarmSpeechCapture } from "../speech-to-text/capture"
+import type { SpeechToTextSource } from "../speech-to-text/source"
 
 type Msg = {
   type: string
@@ -14,13 +14,12 @@ type Ctx = {
   connection: KiloConnectionService
   dir: string
   post: (msg: unknown) => void
+  speechSource?: () => SpeechToTextSource | undefined
 }
 
 export async function routeInputToolMessage(message: Msg, ctx: Ctx): Promise<boolean> {
-  if (await routeAutocompleteMessage(message, ctx.post)) return true
-
-  if (message.type === "requestSpeechToTextSettings") {
-    ctx.post(buildSpeechToTextSettingsMessage())
+  if (message.type === "speechToTextPrewarm") {
+    void prewarmSpeechCapture().catch((err: unknown) => console.warn("[Kilo New] Speech capture prewarm failed:", err))
     return true
   }
 
@@ -35,7 +34,7 @@ export async function routeInputToolMessage(message: Msg, ctx: Ctx): Promise<boo
 
   if (message.type === "speechToTextStop") {
     if (!message.requestId) return true
-    handleSpeechToTextStop(ctx.connection, { requestId: message.requestId }, ctx.dir, ctx.post)
+    handleSpeechToTextStop(ctx.connection, { requestId: message.requestId }, ctx.dir, ctx.post, ctx.speechSource?.())
     return true
   }
 
